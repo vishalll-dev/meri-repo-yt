@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Model & Finish Viewer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      padding: 14px 24px;
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { font-size: 1.05rem; font-weight: 600; }
+    header span { font-size: 0.85rem; color: #94a3b8; }
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      min-height: 0;
+    }
+    #viewer {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    .controls {
+      background: #1e293b;
+      border-left: 1px solid #334155;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      overflow-y: auto;
+    }
+    .group-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin-bottom: 10px;
+    }
+    .option-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    button.opt-btn {
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button.opt-btn:hover { border-color: #64748b; }
+    button.opt-btn.active {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+      font-weight: 600;
+    }
+    .swatches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .swatch {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .swatch:hover { transform: scale(1.08); }
+    .swatch.active {
+      border-color: #fff;
+      box-shadow: 0 0 0 2px #2563eb;
+    }
+    .hint {
+      margin-top: auto;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+    @media (max-width: 768px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+      }
+      .controls {
+        border-left: none;
+        border-top: 1px solid #334155;
+        max-height: 45vh;
+      }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>3D Product & Design Studio</h1>
+    <span>Drag to orbit · Scroll to zoom</span>
+  </header>
+
+  <div class="workspace">
+    <div id="viewer"></div>
+
+    <aside class="controls">
+      <div>
+        <div class="group-title">Model</div>
+        <div class="option-grid" id="model-buttons">
+          <button class="opt-btn active" data-model="torusKnot">Sculpt Knot</button>
+          <button class="opt-btn" data-model="capsule">Pod Case</button>
+          <button class="opt-btn" data-model="dodecahedron">Faceted Gem</button>
+          <button class="opt-btn" data-model="cylinder">Tumbler</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="group-title">Color</div>
+        <div class="swatches" id="color-swatches"></div>
+      </div>
+
+      <div>
+        <div class="group-title">Design / Finish</div>
+        <div class="option-grid" id="finish-buttons">
+          <button class="opt-btn active" data-finish="glossy">Glossy</button>
+          <button class="opt-btn" data-finish="matte">Matte</button>
+          <button class="opt-btn" data-finish="metallic">Metallic</button>
+          <button class="opt-btn" data-finish="striped">Striped</button>
+        </div>
+      </div>
+
+      <p class="hint">
+        Tip: Replace the procedural geometries in <code>createGeometry()</code> with <code>GLTFLoader</code> to load external <code>.glb</code> or <code>.gltf</code> models.
+      </p>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('viewer');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0f172a');
+
+    const camera = new THREE.PerspectiveCamera(
+      45,
+      container.clientWidth / container.clientHeight,
+      0.1,
+      100
+    );
+    camera.position.set(0, 1.2, 4.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    keyLight.position.set(4, 6, 5);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.9);
+    rimLight.position.set(-4, -2, -4);
+    scene.add(rimLight);
+
+    // Subtle ground grid
+    const grid = new THREE.GridHelper(8, 16, 0x334155, 0x1e293b);
+    grid.position.y = -1.35;
+    scene.add(grid);
+
+    const colors = [
+      { name: 'Cobalt', hex: '#3b82f6' },
+      { name: 'Crimson', hex: '#ef4444' },
+      { name: 'Emerald', hex: '#10b981' },
+      { name: 'Amber', hex: '#f59e0b' },
+      { name: 'Violet', hex: '#8b5cf6' },
+      { name: 'Pearl', hex: '#e2e8f0' }
+    ];
+
+    let currentModel = 'torusKnot';
+    let currentColor = colors[0].hex;
+    let currentFinish = 'glossy';
+
+    function makeStripeTexture(baseHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      for (let x = -256; x < 512; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + 14, 0);
+        ctx.lineTo(x - 114, 256);
+        ctx.lineTo(x - 128, 256);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function createGeometry(type) {
+      switch (type) {
+        case 'capsule':
+          return new THREE.CapsuleGeometry(0.75, 1.1, 16, 32);
+        case 'dodecahedron':
+          return new THREE.DodecahedronGeometry(1.15, 0);
+        case 'cylinder':
+          return new THREE.CylinderGeometry(0.85, 0.72, 1.8, 36);
+        case 'torusKnot':
+        default:
+          return new THREE.TorusKnotGeometry(0.78, 0.26, 128, 24);
+      }
+    }
+
+    function createMaterial(colorHex, finish) {
+      const base = { color: new THREE.Color(colorHex) };
+      if (finish === 'matte') {
+        return new THREE.MeshStandardMaterial({ ...base, roughness: 0.88, metalness: 0.05 });
+      }
+      if (finish === 'metallic') {
+        return new THREE.MeshStandardMaterial({ ...base, roughness: 0.22, metalness: 0.85 });
+      }
+      if (finish === 'striped') {
+        return new THREE.MeshStandardMaterial({
+          map: makeStripeTexture(colorHex),
+          roughness: 0.35,
+          metalness: 0.15
+        });
+      }
+      // glossy default
+      return new THREE.MeshPhysicalMaterial({
+        ...base,
+        roughness: 0.15,
+        metalness: 0.1,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.12
+      });
+    }
+
+    const mesh = new THREE.Mesh(
+      createGeometry(currentModel),
+      createMaterial(currentColor, currentFinish)
+    );
+    scene.add(mesh);
+
+    function updateMesh() {
+      mesh.geometry.dispose();
+      mesh.geometry = createGeometry(currentModel);
+      mesh.material.dispose();
+      mesh.material = createMaterial(currentColor, currentFinish);
+    }
+
+    // Build color swatches
+    const swatchContainer = document.getElementById('color-swatches');
+    colors.forEach((c, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'swatch' + (idx === 0 ? ' active' : '');
+      btn.style.background = c.hex;
+      btn.title = c.name;
+      btn.addEventListener('click', () => {
+        swatchContainer.querySelectorAll('.swatch').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+        currentColor = c.hex;
+        updateMesh();
+      });
+      swatchContainer.appendChild(btn);
+    });
+
+    // Model & finish buttons
+    document.getElementById('model-buttons').addEventListener('click', e => {
+      const btn = e.target.closest('.opt-btn');
+      if (!btn) return;
+      document.querySelectorAll('#model-buttons .opt-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentModel = btn.dataset.model;
+      updateMesh();
+    });
+
+    document.getElementById('finish-buttons').addEventListener('click', e => {
+      const btn = e.target.closest('.opt-btn');
+      if (!btn) return;
+      document.querySelectorAll('#finish-buttons .opt-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFinish = btn.dataset.finish;
+      updateMesh();
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      mesh.rotation.y += 0.005;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
